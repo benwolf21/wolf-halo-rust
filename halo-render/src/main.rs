@@ -1,4 +1,6 @@
 use halo_dsp::{Limiter, Params, ShortTermLoudness, Style};
+use std::fs::OpenOptions;
+use std::io::{BufWriter, ErrorKind};
 use std::process::ExitCode;
 
 const HELP: &str =
@@ -116,7 +118,18 @@ fn run(args: &[String]) -> Result<(), String> {
         bits_per_sample: 32,
         sample_format: hound::SampleFormat::Float,
     };
-    let mut w = hound::WavWriter::create(&args[1], out_spec).map_err(|e| e.to_string())?;
+    // Reserve the name atomically. A path comparison would miss links and races.
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&args[1])
+        .map_err(|err| match err.kind() {
+            ErrorKind::AlreadyExists => {
+                format!("{} already exists. Choose a new output path.", args[1])
+            }
+            _ => format!("cannot create {}: {err}", args[1]),
+        })?;
+    let mut w = hound::WavWriter::new(BufWriter::new(file), out_spec).map_err(|e| e.to_string())?;
     let mut peak = 0.0f32;
     for i in latency..frames + latency {
         for plane in &planes {
