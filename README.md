@@ -4,6 +4,8 @@
 
 # Wolf Halo
 
+[![Tests](https://github.com/benwolf21/wolf-halo-rust/actions/workflows/tests.yml/badge.svg)](https://github.com/benwolf21/wolf-halo-rust/actions/workflows/tests.yml)
+
 A true-peak brickwall limiter, as a VST3, Audio Unit and CLAP plug-in and a standalone app. It is the limiter core of Wolf Halo from my own JUCE plug-in collection, rewritten in Rust and checked against the original C++ engine: the same audio goes through both in six setups, one per style, and every output sample must agree.
 
 ## What the limiter does
