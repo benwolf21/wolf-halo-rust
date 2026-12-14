@@ -79,6 +79,9 @@ fn run(args: &[String]) -> Result<(), String> {
     if !(1..=2).contains(&ch) {
         return Err("mono or stereo files only".into());
     }
+    if spec.sample_rate == 0 {
+        return Err("input sample rate must be positive".into());
+    }
     let samples: Vec<f32> = match spec.sample_format {
         hound::SampleFormat::Float => reader
             .samples::<f32>()
@@ -93,6 +96,16 @@ fn run(args: &[String]) -> Result<(), String> {
                 .map_err(|e| e.to_string())?
         }
     };
+    if samples.is_empty() {
+        return Err("input WAV has no audio frames".into());
+    }
+    if let Some(index) = samples.iter().position(|s| !s.is_finite()) {
+        return Err(format!(
+            "non-finite input at frame {}, channel {}",
+            index / ch + 1,
+            index % ch + 1
+        ));
+    }
     let frames = samples.len() / ch;
     let mut planes: Vec<Vec<f32>> = (0..ch)
         .map(|c| (0..frames).map(|i| samples[i * ch + c]).collect())
@@ -112,6 +125,17 @@ fn run(args: &[String]) -> Result<(), String> {
         worst_gr = worst_gr.min(lim.gain_reduction_db());
     }
 
+    // Check the deliverable before reserving a destination, including after
+    // gain and filtering, which can overflow even with finite input.
+    for (channel, plane) in planes.iter().enumerate() {
+        if let Some(index) = plane[latency..].iter().position(|s| !s.is_finite()) {
+            return Err(format!(
+                "non-finite output at frame {}, channel {}",
+                index + 1,
+                channel + 1
+            ));
+        }
+    }
     let out_spec = hound::WavSpec {
         channels: ch as u16,
         sample_rate: spec.sample_rate,

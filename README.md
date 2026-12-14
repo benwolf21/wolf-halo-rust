@@ -59,6 +59,8 @@ cargo run -p halo-plugin --release --bin wolf-halo   # the standalone app
 cmake -S au -B au/build -DCMAKE_BUILD_TYPE=Release && cmake --build au/build   # Wolf Halo.component
 ```
 
+Use a mono or stereo WAV with at least one frame. Silent audio and floating-point peaks above 0 dBFS are valid. If a sample is NaN or infinite, the renderer stops before creating a destination and reports the frame and channel, both counted from one. Check that position in the source export before trying again. The same checks apply in raw mode.
+
 Choose an unused output path for each render. The CLI refuses to overwrite existing files, including the source recording and links to it.
 
 The renderer checks settings before opening either file. Use finite values in the plug-in ranges. Threshold runs from −24 to 0 dB, ceiling from −12 to 0 dB, release from 1 to 1000 ms and lookahead from 0.5 to 10 ms. Link accepts 0–100%, clip 0–12 dB, dethp 0–400 Hz and gain 0–24 dB. Set `truepeak=on` or `truepeak=off`. Invalid settings return an error with the option name.
