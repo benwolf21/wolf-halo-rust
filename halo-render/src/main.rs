@@ -22,10 +22,10 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(args: &[String]) -> Result<(), String> {
+fn settings(args: &[String]) -> Result<(Params, bool), String> {
     let mut p = Params::default();
     let mut raw = false;
-    for a in &args[2..] {
+    for a in args {
         if a == "raw" {
             raw = true;
             continue;
@@ -33,17 +33,29 @@ fn run(args: &[String]) -> Result<(), String> {
         let (k, v) = a
             .split_once('=')
             .ok_or(format!("expected key=value, got {a}"))?;
-        let num = || v.parse::<f32>().map_err(|_| format!("{k} needs a number"));
+        // Keep CLI values in the same domain as HaloParams in halo-plugin.
+        let num = |min: f32, max: f32| {
+            v.parse::<f32>()
+                .ok()
+                .filter(|n| (min..=max).contains(n))
+                .ok_or_else(|| format!("{k} must be between {min} and {max}, got {v}"))
+        };
         match k {
-            "threshold" => p.threshold_db = num()?,
-            "ceiling" => p.ceiling_db = num()?,
-            "release" => p.release_ms = num()?,
-            "lookahead" => p.lookahead_ms = num()?,
-            "link" => p.link_percent = num()?,
-            "clip" => p.clip_db = num()?,
-            "dethp" => p.detector_hp_hz = num()?,
-            "gain" => p.input_gain_db = num()?,
-            "truepeak" => p.true_peak = v != "off",
+            "threshold" => p.threshold_db = num(-24.0, 0.0)?,
+            "ceiling" => p.ceiling_db = num(-12.0, 0.0)?,
+            "release" => p.release_ms = num(1.0, 1000.0)?,
+            "lookahead" => p.lookahead_ms = num(0.5, 10.0)?,
+            "link" => p.link_percent = num(0.0, 100.0)?,
+            "clip" => p.clip_db = num(0.0, 12.0)?,
+            "dethp" => p.detector_hp_hz = num(0.0, 400.0)?,
+            "gain" => p.input_gain_db = num(0.0, 24.0)?,
+            "truepeak" => {
+                p.true_peak = match v {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err(format!("truepeak must be on or off, got {v}")),
+                }
+            }
             "style" => {
                 p.style = *Style::ALL
                     .iter()
@@ -54,6 +66,11 @@ fn run(args: &[String]) -> Result<(), String> {
         }
     }
 
+    Ok((p, raw))
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let (p, raw) = settings(&args[2..])?;
     let mut reader = hound::WavReader::open(&args[0]).map_err(|e| e.to_string())?;
     let spec = reader.spec();
     let ch = spec.channels as usize;
@@ -126,4 +143,51 @@ fn run(args: &[String]) -> Result<(), String> {
         meter.lufs()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_invalid_settings_before_attempting_io() {
+        for option in [
+            "threshold=NaN",
+            "threshold=-25",
+            "ceiling=inf",
+            "ceiling=1",
+            "release=0",
+            "lookahead=0.4",
+            "lookahead=11",
+            "link=101",
+            "clip=-1",
+            "dethp=401",
+            "gain=25",
+            "gain=1e999",
+            "truepeak=typo",
+            "truepeak=",
+        ] {
+            let error = run(&["missing.wav".into(), "out.wav".into(), option.into()]).unwrap_err();
+            assert!(
+                error.starts_with(option.split_once('=').unwrap().0),
+                "{option} returned {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_boundaries_raw_and_explicit_switches() {
+        let args = "raw threshold=-24 ceiling=0 release=1000 lookahead=0.5 link=0 clip=12 dethp=400 gain=24 truepeak=off style=Warm";
+        let (p, raw) = settings(
+            &args
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
+        assert!(raw && !p.true_peak);
+        assert_eq!(p.threshold_db, -24.0);
+        assert_eq!(p.input_gain_db, 24.0);
+        assert!(settings(&["truepeak=on".into()]).unwrap().0.true_peak);
+    }
 }

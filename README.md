@@ -59,6 +59,8 @@ cargo run -p halo-plugin --release --bin wolf-halo   # the standalone app
 cmake -S au -B au/build -DCMAKE_BUILD_TYPE=Release && cmake --build au/build   # Wolf Halo.component
 ```
 
+The renderer checks settings before opening either file. Use finite values in the plug-in ranges. Threshold runs from −24 to 0 dB, ceiling from −12 to 0 dB, release from 1 to 1000 ms and lookahead from 0.5 to 10 ms. Link accepts 0–100%, clip 0–12 dB, dethp 0–400 Hz and gain 0–24 dB. Set `truepeak=on` or `truepeak=off`. Invalid settings return an error with the option name.
+
 Copy the plug-ins to `~/Library/Audio/Plug-Ins/` (`VST3`, `CLAP` or `Components`) to use them in a DAW.
 
 ## How I built it
