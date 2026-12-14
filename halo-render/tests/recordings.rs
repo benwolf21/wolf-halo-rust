@@ -148,3 +148,43 @@ fn silence_and_finite_overs_are_valid_float_audio() {
     assert!(rendered.iter().all(|s| s.is_finite()));
     assert!(rendered.iter().any(|s| s.abs() > 0.1));
 }
+
+// Use the written WAV as the source of truth. The plug-in meter runs over
+// consecutive blocks, keeping filter history even as old samples leave the window.
+fn check_render_meter(case: &str, samples: &[f32], raw: bool) {
+    let (result, audio) = float_render(case, samples, raw);
+    assert!(result.status.success());
+    let audio = audio.unwrap();
+    let mut meter = halo_dsp::ShortTermLoudness::default();
+    meter.prepare(48000.0, 3.0);
+    for chunk in audio.chunks(2 * 257) {
+        let left: Vec<_> = chunk.iter().step_by(2).copied().collect();
+        let right: Vec<_> = chunk.iter().skip(1).step_by(2).copied().collect();
+        meter.process(&[&left, &right]);
+    }
+    let line = String::from_utf8(result.stdout).unwrap();
+    let expected = format!("{:.1} LUFS", meter.lufs());
+    assert!(
+        line.trim_end().ends_with(&expected),
+        "{case}: expected {expected}, got {line}"
+    );
+}
+
+#[test]
+fn short_clip_loudness_excludes_compensated_latency() {
+    let samples: Vec<_> = (0..128)
+        .flat_map(|i| {
+            let x = (i as f32 * 0.17).sin() * 0.04;
+            [x, -x * 0.5]
+        })
+        .collect();
+    check_render_meter("short-meter", &samples, false);
+    check_render_meter("raw-meter", &samples, true);
+}
+
+#[test]
+fn rolling_loudness_keeps_filter_history_before_the_final_three_seconds() {
+    // A steady DC offset should not generate a new filter transient at one second.
+    let samples = vec![0.04; 4 * 48000 * 2];
+    check_render_meter("rolling-meter", &samples, false);
+}

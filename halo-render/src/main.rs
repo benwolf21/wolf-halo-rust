@@ -165,10 +165,9 @@ fn run(args: &[String]) -> Result<(), String> {
 
     let mut meter = ShortTermLoudness::default();
     meter.prepare(spec.sample_rate as f64, 3.0);
-    let views: Vec<&[f32]> = planes
-        .iter()
-        .map(|p| &p[p.len().saturating_sub(3 * spec.sample_rate as usize)..])
-        .collect();
+    // Feed exactly the samples written above. The meter owns the rolling
+    // three-second window and needs the preceding K-weighting filter history.
+    let views: Vec<&[f32]> = planes.iter().map(|plane| &plane[latency..]).collect();
     meter.process(&views);
     println!(
         "{} -> {}  style {}  sample peak {:.2} dBFS  deepest gain reduction {:.2} dB  last 3 s {:.1} LUFS",

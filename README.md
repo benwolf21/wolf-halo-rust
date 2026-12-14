@@ -58,6 +58,17 @@ The [buffer test](halo-dsp/tests/host_buffers.rs) puts peaks around common buffe
 
 Run `cargo test --locked -p halo-dsp --test host_buffers`. This exercises the DSP directly. A separate DAW test is needed to check how a host schedules callbacks and compensates for latency.
 
+## Does the loudness reading match the exported WAV?
+
+The renderer reports a rolling three-second reading. For shorter files it uses the available output frames. Two [regression tests](halo-render/tests/recordings.rs) compare the terminal result with a fresh meter fed the written WAV in 257-frame blocks.
+
+| Synthetic input at 48 kHz | Previous reading | Corrected reading | Cause |
+| --- | ---: | ---: | --- |
+| 128-frame stereo burst | −22.9 LUFS | −21.0 LUFS | The meter included leading delay samples already removed from the WAV. |
+| Four seconds of constant DC offset | −51.7 LUFS | −100.0 LUFS | Starting the filter at the final three seconds created a new transient. |
+
+The second case isolates filter history. −100 is the meter’s floor for negligible energy. The change affects the printed reading only. Run `cargo test --locked -p halo-render --test recordings` to reproduce the checks, including raw mode where the delay remains in the file.
+
 ## Build it
 
 You need `rustup` (stable), and CMake with Xcode for the Audio Unit.
