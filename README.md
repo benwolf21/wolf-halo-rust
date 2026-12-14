@@ -47,6 +47,17 @@ Two things the comparison turned up:
 - **A quirk kept on purpose.** In the C++ engine, the window that smooths the gain is sized once at start-up and can only shrink afterwards, so longer look-ahead settings keep the start-up size. The new version does the same, so the two stay identical; it is marked in `limiter.rs`.
 - **A bug fixed.** The C++ loudness meter built its K-weighting filter from the general high-shelf recipe, which reads 0.26 dB low against the BS.1770 standard. The new meter uses the standard's own filter design, and a test checks its coefficients against the published ones at 48 kHz and that a full-scale 997 Hz tone reads 0.0 LUFS.
 
+## Does changing the buffer size change the sound?
+
+A limiter holds audio briefly so it can react to the next peak. If that memory resets at each processing call, a drum hit can sound different in a live session and an offline bounce. If it survives a transport reset, an old hit can leak into the next take.
+
+The [buffer test](halo-dsp/tests/host_buffers.rs) puts peaks around common buffer boundaries and checks **72 configurations** across six styles, three sample rates (44.1, 48 and 96 kHz), mono and stereo, with true peak on and off.
+
+- Render once in a single block. Reset, then render the same input in uneven blocks from 0 to 1,024 frames. Every output sample must be finite and match bit for bit within the same build.
+- Feed a loud burst, reset with audio still in the delay line and process silence. Both the first block and the remaining output must stay silent.
+
+Run `cargo test --locked -p halo-dsp --test host_buffers`. This exercises the DSP directly. A separate DAW test is needed to check how a host schedules callbacks and compensates for latency.
+
 ## Build it
 
 You need `rustup` (stable), and CMake with Xcode for the Audio Unit.
