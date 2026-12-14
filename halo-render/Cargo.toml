@@ -1,0 +1,11 @@
+[package]
+name = "halo-render"
+description = "Run Wolf Halo's limiter on a WAV file from the terminal"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license = "MIT"
+
+[dependencies]
+halo-dsp = { path = "../halo-dsp" }
+hound = "3.5"

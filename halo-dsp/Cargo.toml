@@ -1,0 +1,9 @@
+[package]
+name = "halo-dsp"
+description = "Wolf Halo's true-peak brickwall limiter core, translated from C++ to Rust"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license = "MIT"
+
+[dependencies]

@@ -1,0 +1,67 @@
+<p align="center">
+  <img src="docs/hero.png" alt="Wolf Halo in Rust: the limiter's screen beside a waveform before and after" width="100%">
+</p>
+
+# Wolf Halo, in Rust
+
+Wolf Halo is the true-peak brickwall limiter from my own JUCE plug-in collection. This is its limiter core translated from C++ to Rust, sample for sample, and wrapped as a VST3 and CLAP plug-in with the same screen.
+
+The port is checked against the original: the same audio goes through the C++ engine and the Rust engine in six setups, one per style, and every output sample must agree.
+
+## What the limiter does
+
+- **Drive into a ceiling.** Threshold sets how hard the signal is pushed; Ceiling is the level nothing may pass.
+- **True peak.** Peaks between samples are found with a 4x polyphase interpolator (49-tap Blackman-Harris windowed sinc), so the output stays under the ceiling after a converter or an MP3 encoder too.
+- **Look-ahead.** The gain comes down before a peak arrives, not after it, so there is no overshoot and no click.
+- **Two-stage release.** A fast release lets go of single hits; a slow one holds through dense passages. A short moving average on top smooths the gain without letting it rise above what a peak needs.
+- **Six styles.** Transparent, Punchy, Warm, Aggressive, Smooth and Tight, each its own balance of look-ahead, release speeds, soft knee and clip drive.
+- **Clipper.** Some styles shave the highest peaks with a hard clipper before the limiter. It is anti-aliased with first-order antiderivative anti-aliasing (ADAA), so the clipping does not fold harsh tones back into the audible range.
+- **Stereo link, detector high-pass, input trim**, and a loudness readout: short-term LUFS (ITU-R BS.1770 K-weighting over 3 seconds).
+
+## What's in the repo
+
+| Folder | What it is | Licence |
+| --- | --- | --- |
+| `halo-dsp` | The limiter, the true-peak detector, the clipper and the loudness meter. No dependencies, no allocation while processing. | MIT |
+| `halo-render` | A command-line tool: `halo-render in.wav out.wav style=punchy threshold=-8.5` | MIT |
+| `halo-plugin` | The VST3 and CLAP plug-in and a standalone app, built with [nih-plug](https://github.com/robbert-vdh/nih-plug) and egui | GPL-3.0 (nih-plug's VST3 bindings are GPL) |
+
+## Matches the C++
+
+`cargo test` runs the check. The input is a hot drum-and-bass loop peaking at +12.6 dBFS with a sudden spike; the C++ outputs were rendered by the original engine and are kept in `halo-dsp/tests/fixtures`.
+
+| Style | Threshold | Ceiling | Release | Look-ahead | Link | Extra | Largest difference from the C++ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Punchy | −8.5 dB | −0.2 dB | 212 ms | 0.5 ms | 100 % | | 0.0000027 (−111 dBFS) |
+| Transparent | −8.5 dB | −0.2 dB | 212 ms | 0.5 ms | 100 % | | 0.0000011 (−119 dBFS) |
+| Warm | −10 dB | −1 dB | 150 ms | 1.5 ms | 85 % | | 0.0000076 (−102 dBFS) |
+| Aggressive | −12 dB | −0.3 dB | 80 ms | 0.5 ms | 100 % | +2 dB clip | 0.0000086 (−101 dBFS) |
+| Smooth | −6 dB | −1 dB | 400 ms | 3 ms | 60 % | 120 Hz detector high-pass | 0.0000123 (−98 dBFS) |
+| Tight | −9 dB | −0.1 dB | 50 ms | 0.5 ms | 0 % | +3 dB trim, true peak off | 0.0000174 (−95 dBFS) |
+
+The differences are 32-bit floating-point rounding: the two engines add the same numbers in a slightly different order. No output sample passes the ceiling in any setup.
+
+Two things the comparison turned up:
+
+- **A quirk kept on purpose.** In the C++ engine, the window that smooths the gain is sized once at start-up and can only shrink afterwards, so longer look-ahead settings keep the start-up size. The Rust version does the same, so the two stay identical; it is marked in `limiter.rs`.
+- **A bug fixed.** The C++ loudness meter built its K-weighting filter from the general high-shelf recipe, which reads 0.26 dB low against the BS.1770 standard. The Rust meter uses the standard's own filter design, and a test checks its coefficients against the published ones at 48 kHz and that a full-scale 997 Hz tone reads 0.0 LUFS.
+
+## Build it
+
+You need Rust (`rustup`, stable).
+
+```bash
+cargo test                                  # unit tests and the C++ comparison
+cargo run -p halo-render --release -- in.wav out.wav style=punchy
+cargo xtask bundle halo-plugin --release    # Wolf Halo.vst3 and Wolf Halo.clap in target/bundled
+cargo run -p halo-plugin --release --bin wolf-halo   # the standalone app
+```
+
+## How I built it
+
+I write my plug-ins in C++ with JUCE; this is my first Rust project, built with Claude Code, an AI coding agent, under my direction. My part:
+
+- **Choosing what to port.** The limiter core is the part of Halo that matters most and can be proven: the same numbers in must give the same numbers out.
+- **The proof.** I had the original C++ engine compiled into a small program that renders the same test loop in six setups, and made matching it the test the Rust code has to pass, rather than "sounds the same".
+- **The look.** The screen follows Halo's: the navy panel, blue arc knobs, wide lettering and gain-reduction meter. The lettering is Michroma (SIL Open Font License, in `halo-plugin/assets`).
+- **Checking it.** I ran the standalone app and the render tool, and read the differences the tests reported, including the loudness bug above.
